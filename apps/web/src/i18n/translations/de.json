@@ -23554,5 +23554,31 @@
   "1b8cfc667adcf52e": "Threads bei deiner letzten Nachricht öffnen auf Standard zurücksetzen",
   "e49e4b1059a2797c": "scrollen position anker springen unten ende letzte nachricht antwort anfang lesen",
   "f2e105ed82b1ed6f": "Übersprungene Einträge werden geladen…",
-  "6b499328e2821246": "Übersprungene Einträge laden"
+  "6b499328e2821246": "Übersprungene Einträge laden",
+  "256148f1a73c1d67": "Thread-Status",
+  "47cb3e4b1a70032b": "Branch und Änderungen",
+  "7b553c2274ac5106": "Warteschlange für schwere Jobs",
+  "c817af2b44caa04f": [["count"], " aktiv"],
+  "60c7507efe7b9156": "Dev-Server",
+  "8a2bea1df682031d": "Nutzungslimit",
+  "85ee698ec4e66793": [["percent"], " % genutzt"],
+  "4a60f0faf05b4ef1": "Rechner",
+  "9a94b470edc8a596": [["count"], " wartend"],
+  "96a78ab71659bae1": "CPU, Arbeitsspeicher und Festplatte",
+  "6fa075e63da96554": "Anzeige der Leiste auswählen",
+  "ecef82a6e14e5ab8": ["Wartet seit ", ["duration"]],
+  "efbee1d32753f510": "In der Leiste anzeigen",
+  "999cb4c6ee9f4d68": "Aktive Threads",
+  "92f77a1176f20adb": [["count"], " Server"],
+  "d32a3bb7e7e25963": [["count"], " laufend"],
+  "d749bde8df40005f": [["percent"], " % übrig"],
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " Agent läuft"], "other": [["count"], " Agents laufen"] }
+    ]
+  ],
+  "f2677136ffdb7016": ["Läuft seit ", ["duration"]],
+  "719440780cb7a9e2": "Leere Elemente bleiben ausgeblendet."
 }

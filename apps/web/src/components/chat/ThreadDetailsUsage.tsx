@@ -339,12 +339,23 @@ function UsageAccessRow({
 }
 
 /** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
+const contextWindowMax = ({ maxTokens }: ContextWindowSnapshot) =>
+  maxTokens != null && maxTokens > 0 ? maxTokens : null;
+
+export function contextWindowPercent(usage: ContextWindowSnapshot): number | null {
+  return contextWindowMax(usage) !== null && usage.usedPercentage !== null
+    ? Math.round(Math.max(0, Math.min(100, usage.usedPercentage)))
+    : null;
+}
+
+export function contextWindowTone(used: number | null): UsageTone {
+  if (used === null || used < 80) return null;
+  return used >= 90 ? "error" : "warning";
+}
+
 export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
-  const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
-  const used =
-    maxTokens !== null && usage.usedPercentage !== null
-      ? Math.round(Math.max(0, Math.min(100, usage.usedPercentage)))
-      : null;
+  const maxTokens = contextWindowMax(usage);
+  const used = contextWindowPercent(usage);
   const threshold = usage.autoCompactThreshold ?? null;
   const { inputTokens = null, cachedInputTokens = null, outputTokens = null } = usage;
   const tick =
@@ -366,7 +377,7 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
         <UsageRow
           label={gt({ context: "context window row label" })`Context`}
           fill={used}
-          tone={used === null ? null : used >= 90 ? "error" : used >= 80 ? "warning" : null}
+          tone={contextWindowTone(used)}
           tick={tick}
           muted
           value={
@@ -437,7 +448,30 @@ function limitReading(
   return { window, pool, weeklyMembers, left, displayed, pace, timeLeft, next, ahead, tone };
 }
 
-function limitValueColor(tone: UsageTone) {
+/** The limit with the least left, which is the one that stops the thread first. */
+export function useTightestLimit({
+  providerInstanceId,
+  model,
+  providers,
+  sources,
+}: Omit<ThreadDetailsUsageInput, "contextWindow">) {
+  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+  const now = Date.parse(`${useNowMinute()}:00Z`);
+  const resolved = resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now);
+  const windows =
+    resolved?.kind === "pool"
+      ? resolved.windows
+      : resolved?.kind === "instance" && limitsNotice(resolved.limits) === null
+        ? resolved.limits.windows
+        : [];
+  const quotas = resolveThreadHttpQuotas(providerInstanceId, sources);
+  const [tightest] = [...windows, ...quotas.map((quota) => quota.window)]
+    .map((window) => limitReading(window, now, showUsed))
+    .toSorted((a, b) => a.left - b.left);
+  return tightest === undefined ? null : { ...tightest, showUsed };
+}
+
+export function limitValueColor(tone: UsageTone) {
   return tone === "error"
     ? "text-error-foreground"
     : tone === "warning"

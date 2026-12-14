@@ -144,20 +144,19 @@ function DiskTooltip({
   );
 }
 
-/** CPU, memory and disk on the machine the thread runs on, colored by whether work there stalls. */
-export function ThreadDetailsMachineLoad({
-  environmentId,
-}: {
-  readonly environmentId: EnvironmentId;
-}) {
-  const gt = useGT();
+/** False while nobody can see the thread, so its live readings stop asking the server. */
+export function useThreadPolling(): boolean {
   const hiddenThread = use(HiddenThreadContext);
   const documentVisible = useSyncExternalStore(
     subscribeDocumentVisibility,
     readDocumentVisible,
     readServerDocumentVisible,
   );
-  const pollingActive = !hiddenThread && documentVisible;
+  return !hiddenThread && documentVisible;
+}
+
+export function useMachineLoad(environmentId: EnvironmentId) {
+  const pollingActive = useThreadPolling();
   const result = useAtomValue(
     pollingActive
       ? serverEnvironment.liveHostResources({ environmentId, input: {} })
@@ -176,14 +175,31 @@ export function ThreadDetailsMachineLoad({
   const [staleSample, setStaleSample] = useState<typeof sample>(null);
   if (!connected && sample !== null && sample !== staleSample) setStaleSample(sample);
   if (!connected || sample === null || sample === staleSample) return null;
-  const snapshot = sample;
-  const usedMemory = snapshot.totalMemoryBytes - snapshot.availableMemoryBytes;
-  const storage = summarizeHostStorage(snapshot);
-  // CPU and storage stalls both slow work down, so the CPU row carries the worse of the two.
-  const cpuTone =
-    pressure === undefined
-      ? null
-      : toneOf(worstHostPressureLevel({ ...pressure, memory: "none", disk: "none" }));
+  return {
+    snapshot: sample,
+    pressure,
+    usedMemory: sample.totalMemoryBytes - sample.availableMemoryBytes,
+    storage: summarizeHostStorage(sample),
+    // CPU and storage stalls both slow work down, so the CPU row carries the worse of the two.
+    cpuTone:
+      pressure === undefined
+        ? null
+        : toneOf(worstHostPressureLevel({ ...pressure, memory: "none", disk: "none" })),
+    memoryTone: toneOf(pressure?.memory),
+    diskTone: toneOf(pressure?.disk),
+  };
+}
+
+/** CPU, memory and disk on the machine the thread runs on, colored by whether work there stalls. */
+export function ThreadDetailsMachineLoad({
+  environmentId,
+}: {
+  readonly environmentId: EnvironmentId;
+}) {
+  const gt = useGT();
+  const load = useMachineLoad(environmentId);
+  if (load === null) return null;
+  const { snapshot, pressure, usedMemory, storage, cpuTone, memoryTone, diskTone } = load;
   return (
     <ThreadDetailsSection
       headingId="thread-details-machine-load-heading"
@@ -221,7 +237,7 @@ export function ThreadDetailsMachineLoad({
           fill={
             snapshot.totalMemoryBytes > 0 ? percentOf(usedMemory / snapshot.totalMemoryBytes) : null
           }
-          tone={toneOf(pressure?.memory)}
+          tone={memoryTone}
           muted
           value={`${formatBytes(usedMemory)} / ${formatBytes(snapshot.totalMemoryBytes)}`}
           tooltip={
@@ -236,7 +252,7 @@ export function ThreadDetailsMachineLoad({
           <UsageRow
             label={gt({ context: "machine load row label" })`Disk`}
             fill={storage.primary.usedPercent}
-            tone={toneOf(pressure?.disk)}
+            tone={diskTone}
             muted
             value={`${formatBytes(storage.primary.usedBytes)} / ${formatBytes(storage.primary.totalBytes)}`}
             ariaValue={gt`${{ used: formatBytes(storage.primary.usedBytes) }} of ${{ total: formatBytes(storage.primary.totalBytes) }} used, ${{ free: formatBytes(storage.primary.freeBytes) }} free`}

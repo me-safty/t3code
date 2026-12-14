@@ -1,4 +1,4 @@
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
   AuthSourceControlWriteScope,
   EnvironmentId,
@@ -240,7 +240,11 @@ function setup(input: {
         }),
       )
     : null;
-  useRightPanelStore.setState({ threadPanelVisibilityByThreadKey: {} });
+  useRightPanelStore.setState({
+    threadPanelVisibilityByThreadKey: {
+      [scopedThreadKey(threadRef)]: { inlineOpen: true, popoverOpen: false },
+    },
+  });
   const anchor = document.createElement("div");
   document.body.append(anchor);
   return {
@@ -300,6 +304,8 @@ function Panel({
     >
       <ThreadDetailsPanel
         anchor={fixture.anchor}
+        barElement={null}
+        hasAgents={false}
         handle={fixture.handle}
         environmentId={threadRef.environmentId}
         threadId={threadRef.threadId}

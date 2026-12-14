@@ -23492,5 +23492,35 @@
   "1b8cfc667adcf52e": "Redefinir abrir conversas na sua última mensagem para o padrão",
   "e49e4b1059a2797c": "rolagem posição âncora pular baixo fim última mensagem resposta início ler",
   "f2e105ed82b1ed6f": "Carregando itens ignorados…",
-  "6b499328e2821246": "Carregar itens ignorados"
+  "6b499328e2821246": "Carregar itens ignorados",
+  "256148f1a73c1d67": "Status da thread",
+  "47cb3e4b1a70032b": "Branch e alterações",
+  "7b553c2274ac5106": "Fila de tarefas pesadas",
+  "c817af2b44caa04f": [["count"], " trabalhando"],
+  "60c7507efe7b9156": "Servidores de desenvolvimento",
+  "8a2bea1df682031d": "Limite de uso",
+  "85ee698ec4e66793": [["percent"], "% usado"],
+  "4a60f0faf05b4ef1": "Máquina",
+  "9a94b470edc8a596": [["count"], " aguardando"],
+  "96a78ab71659bae1": "CPU, memória e disco",
+  "6fa075e63da96554": "Escolher o que a barra mostra",
+  "ecef82a6e14e5ab8": ["Aguardando há ", ["duration"]],
+  "efbee1d32753f510": "Mostrar na barra",
+  "999cb4c6ee9f4d68": "Threads trabalhando",
+  "92f77a1176f20adb": [["count"], " servidores"],
+  "d32a3bb7e7e25963": [["count"], " em execução"],
+  "d749bde8df40005f": [["percent"], "% restante"],
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " agente em execução"],
+        "many": [["count"], " agentes em execução"],
+        "other": [["count"], " agentes em execução"]
+      }
+    ]
+  ],
+  "f2677136ffdb7016": ["Em execução há ", ["duration"]],
+  "719440780cb7a9e2": "Itens vazios ficam ocultos."
 }

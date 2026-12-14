@@ -23483,5 +23483,35 @@
   "1b8cfc667adcf52e": "Restablecer abrir los hilos en tu último mensaje",
   "e49e4b1059a2797c": "desplazamiento posición anclar saltar abajo final último mensaje respuesta inicio leer",
   "f2e105ed82b1ed6f": "Cargando elementos omitidos…",
-  "6b499328e2821246": "Cargar elementos omitidos"
+  "6b499328e2821246": "Cargar elementos omitidos",
+  "256148f1a73c1d67": "Estado del hilo",
+  "47cb3e4b1a70032b": "Rama y cambios",
+  "7b553c2274ac5106": "Cola de tareas pesadas",
+  "c817af2b44caa04f": [["count"], " trabajando"],
+  "60c7507efe7b9156": "Servidores de desarrollo",
+  "8a2bea1df682031d": "Límite de uso",
+  "85ee698ec4e66793": [["percent"], " % usado"],
+  "4a60f0faf05b4ef1": "Equipo",
+  "9a94b470edc8a596": [["count"], " en espera"],
+  "96a78ab71659bae1": "CPU, memoria y disco",
+  "6fa075e63da96554": "Elegir qué muestra la barra",
+  "ecef82a6e14e5ab8": ["En espera desde hace ", ["duration"]],
+  "efbee1d32753f510": "Mostrar en la barra",
+  "999cb4c6ee9f4d68": "Hilos trabajando",
+  "92f77a1176f20adb": [["count"], " servidores"],
+  "d32a3bb7e7e25963": [["count"], " en ejecución"],
+  "d749bde8df40005f": [["percent"], " % restante"],
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " agente en ejecución"],
+        "many": [["count"], " agentes en ejecución"],
+        "other": [["count"], " agentes en ejecución"]
+      }
+    ]
+  ],
+  "f2677136ffdb7016": ["En ejecución desde hace ", ["duration"]],
+  "719440780cb7a9e2": "Los elementos vacíos permanecen ocultos."
 }

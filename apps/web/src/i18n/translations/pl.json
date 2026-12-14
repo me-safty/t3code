@@ -25166,5 +25166,36 @@
   "1b8cfc667adcf52e": "Przywróć domyślne otwieranie wątków od ostatniej wiadomości",
   "e49e4b1059a2797c": "przewijanie pozycja kotwica skok dół koniec ostatnia wiadomość odpowiedź początek czytanie",
   "f2e105ed82b1ed6f": "Wczytywanie pominiętych elementów…",
-  "6b499328e2821246": "Wczytaj pominięte elementy"
+  "6b499328e2821246": "Wczytaj pominięte elementy",
+  "256148f1a73c1d67": "Stan wątku",
+  "47cb3e4b1a70032b": "Gałąź i zmiany",
+  "7b553c2274ac5106": "Kolejka ciężkich zadań",
+  "c817af2b44caa04f": ["Pracuje: ", ["count"]],
+  "60c7507efe7b9156": "Serwery deweloperskie",
+  "8a2bea1df682031d": "Limit użycia",
+  "85ee698ec4e66793": ["Wykorzystano ", ["percent"], "%"],
+  "4a60f0faf05b4ef1": "Komputer",
+  "9a94b470edc8a596": ["Czeka: ", ["count"]],
+  "96a78ab71659bae1": "Procesor, pamięć i dysk",
+  "6fa075e63da96554": "Wybierz zawartość paska",
+  "ecef82a6e14e5ab8": ["Czeka od ", ["duration"]],
+  "efbee1d32753f510": "Pokaż na pasku",
+  "999cb4c6ee9f4d68": "Pracujące wątki",
+  "92f77a1176f20adb": ["Serwery: ", ["count"]],
+  "d32a3bb7e7e25963": ["Działa: ", ["count"]],
+  "d749bde8df40005f": ["Pozostało ", ["percent"], "%"],
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " działający agent"],
+        "few": [["count"], " działające agenty"],
+        "many": [["count"], " działających agentów"],
+        "other": [["count"], " działającego agenta"]
+      }
+    ]
+  ],
+  "f2677136ffdb7016": ["Działa od ", ["duration"]],
+  "719440780cb7a9e2": "Puste elementy pozostają ukryte."
 }

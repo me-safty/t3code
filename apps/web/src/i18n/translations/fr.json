@@ -23591,5 +23591,35 @@
   "1b8cfc667adcf52e": "Réinitialiser l’ouverture des fils à votre dernier message",
   "e49e4b1059a2797c": "défilement position ancre sauter bas fin dernier message réponse début lire",
   "f2e105ed82b1ed6f": "Chargement des éléments ignorés…",
-  "6b499328e2821246": "Charger les éléments ignorés"
+  "6b499328e2821246": "Charger les éléments ignorés",
+  "256148f1a73c1d67": "État du fil",
+  "47cb3e4b1a70032b": "Branche et modifications",
+  "7b553c2274ac5106": "File des tâches lourdes",
+  "c817af2b44caa04f": [["count"], " en cours"],
+  "60c7507efe7b9156": "Serveurs de développement",
+  "8a2bea1df682031d": "Limite d’utilisation",
+  "85ee698ec4e66793": [["percent"], " % utilisés"],
+  "4a60f0faf05b4ef1": "Machine",
+  "9a94b470edc8a596": [["count"], " en attente"],
+  "96a78ab71659bae1": "Processeur, mémoire et disque",
+  "6fa075e63da96554": "Choisir ce que la barre affiche",
+  "ecef82a6e14e5ab8": ["En attente depuis ", ["duration"]],
+  "efbee1d32753f510": "Afficher dans la barre",
+  "999cb4c6ee9f4d68": "Fils en cours",
+  "92f77a1176f20adb": [["count"], " serveurs"],
+  "d32a3bb7e7e25963": [["count"], " en cours"],
+  "d749bde8df40005f": [["percent"], " % restants"],
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " agent en cours"],
+        "many": [["count"], " agents en cours"],
+        "other": [["count"], " agents en cours"]
+      }
+    ]
+  ],
+  "f2677136ffdb7016": ["En cours depuis ", ["duration"]],
+  "719440780cb7a9e2": "Les éléments vides restent masqués."
 }
