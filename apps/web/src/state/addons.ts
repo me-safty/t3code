@@ -1,0 +1,243 @@
+import { useAtomValue } from "@effect/atom-react";
+import { createEnvironmentRpcQueryAtomFamily } from "@t3tools/client-runtime/state/runtime";
+import { WS_METHODS, type EnvironmentId } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import { msg } from "gt-react";
+
+import { connectionAtomRuntime } from "../connection/runtime";
+import { usePrimaryEnvironmentId } from "./environments";
+import { useFilesystemReadAccess } from "./filesystem";
+import { useEnvironmentQuery } from "./query";
+import { serverEnvironment } from "./server";
+
+export const AddOnEntrySchema = Schema.Struct({
+  name: Schema.String,
+  repo: Schema.String,
+  commit: Schema.String,
+  baseTag: Schema.String,
+  places: Schema.Array(Schema.String),
+  enabled: Schema.Boolean,
+  allowUnapproved: Schema.optionalKey(Schema.Boolean),
+});
+export type AddOnEntry = typeof AddOnEntrySchema.Type;
+
+const SavedAnswerSchema = Schema.Struct({
+  kind: Schema.String,
+  participants: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      commit: Schema.String,
+    }),
+  ),
+  place: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  file: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  answer: Schema.String,
+  resolutionFile: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  note: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  savedAt: Schema.optionalKey(Schema.String),
+});
+
+export const AddOnsSetupSchema = Schema.Struct({
+  version: Schema.Number,
+  t3Repo: Schema.NullOr(Schema.String),
+  addOns: Schema.Array(AddOnEntrySchema),
+  answers: Schema.Array(SavedAnswerSchema),
+});
+export type AddOnsSetup = typeof AddOnsSetupSchema.Type;
+
+export const AddOnsStateSchema = Schema.Struct({
+  status: Schema.String,
+  buildId: Schema.NullOr(Schema.String),
+  previousBuildId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  previousAddOns: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ name: Schema.String, commit: Schema.String })),
+  ),
+  hasPrevious: Schema.optionalKey(Schema.Boolean),
+  t3Tag: Schema.NullOr(Schema.String),
+  addOns: Schema.Array(Schema.Struct({ name: Schema.String, commit: Schema.String })),
+  appliedAt: Schema.NullOr(Schema.Number),
+  expiresAt: Schema.NullOr(Schema.Number),
+  keptAt: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+  rolledBackAt: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+  rollbackReason: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
+export type AddOnsState = typeof AddOnsStateSchema.Type;
+
+const WithdrawnItemSchema = Schema.Union([
+  Schema.String,
+  Schema.Struct({
+    name: Schema.String,
+    reason: Schema.optionalKey(Schema.String),
+    recommendation: Schema.optionalKey(Schema.String),
+  }),
+]);
+export const WithdrawnListSchema = Schema.Array(WithdrawnItemSchema);
+
+export interface WithdrawnWarning {
+  readonly name: string;
+  readonly reason: string;
+}
+
+const decodeSetup = Schema.decodeUnknownOption(Schema.fromJsonString(AddOnsSetupSchema));
+const decodeState = Schema.decodeUnknownOption(Schema.fromJsonString(AddOnsStateSchema));
+const decodeWithdrawn = Schema.decodeUnknownOption(Schema.fromJsonString(WithdrawnListSchema));
+
+export const EMPTY_SETUP: AddOnsSetup = {
+  version: 1,
+  t3Repo: null,
+  addOns: [],
+  answers: [],
+};
+
+export const EMPTY_STATE: AddOnsState = {
+  status: "idle",
+  buildId: null,
+  t3Tag: null,
+  addOns: [],
+  appliedAt: null,
+  expiresAt: null,
+};
+
+const addOnsFileQuery = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
+  label: "settings:add-ons-file",
+  tag: WS_METHODS.projectsReadFile,
+  staleTimeMs: 1_000,
+  refreshIntervalMs: 1_500,
+  idleTtlMs: 0,
+});
+
+export function joinHostPath(base: string, ...parts: readonly string[]): string {
+  const sep = base.includes("\\") ? "\\" : "/";
+  const trimmedBase = base.replace(/[\\/]+$/, "");
+  const cleanParts = parts.map((part) => part.replace(/^[\\/]+|[\\/]+$/g, ""));
+  return [trimmedBase, ...cleanParts].join(sep);
+}
+
+const IDLE_CONFIG_ATOM = Atom.make(null).pipe(Atom.withLabel("settings:add-ons:idle-config"));
+
+export function useAddOnsHost() {
+  const environmentId = usePrimaryEnvironmentId();
+  const config = useAtomValue(
+    environmentId ? serverEnvironment.configValueAtom(environmentId) : IDLE_CONFIG_ATOM,
+  );
+  const { canReadFiles } = useFilesystemReadAccess(environmentId);
+  const homeDirectory = environmentId ? (config?.homeDirectory ?? null) : null;
+  const frontendsDir = homeDirectory ? joinHostPath(homeDirectory, ".t3-frontends") : null;
+  const setupPath = frontendsDir ? joinHostPath(frontendsDir, "setup.json") : null;
+  const statePath = frontendsDir ? joinHostPath(frontendsDir, "state.json") : null;
+  const withdrawnPath = homeDirectory
+    ? joinHostPath(homeDirectory, "code", "t3-frontends", "registry", "withdrawn.json")
+    : null;
+  return {
+    environmentId,
+    canReadFiles,
+    homeDirectory,
+    frontendsDir,
+    setupPath,
+    statePath,
+    withdrawnPath,
+  };
+}
+
+export function useAddOnsData() {
+  const host = useAddOnsHost();
+  const read = (filePath: string | null) =>
+    host.environmentId && host.canReadFiles && host.frontendsDir && filePath
+      ? addOnsFileQuery({
+          environmentId: host.environmentId,
+          input: { cwd: host.frontendsDir, relativePath: filePath, allowMissing: true },
+        })
+      : null;
+
+  const setupQuery = useEnvironmentQuery(read(host.setupPath));
+  const stateQuery = useEnvironmentQuery(read(host.statePath));
+  const withdrawnQuery = useEnvironmentQuery(read(host.withdrawnPath));
+
+  const setup = Option.getOrElse(decodeSetup(setupQuery.data?.contents), () => EMPTY_SETUP);
+  const state = Option.getOrElse(decodeState(stateQuery.data?.contents), () => EMPTY_STATE);
+  const withdrawnRaw = Option.getOrElse(decodeWithdrawn(withdrawnQuery.data?.contents), () => []);
+  const withdrawn = new Map<string, WithdrawnWarning>();
+  for (const item of withdrawnRaw) {
+    if (typeof item === "string") {
+      withdrawn.set(item, { name: item, reason: "Withdrawn from registry" });
+    } else {
+      withdrawn.set(item.name, {
+        name: item.name,
+        reason: item.reason ?? "Withdrawn from registry",
+      });
+    }
+  }
+
+  return {
+    host,
+    setup,
+    setupExists: setupQuery.data?.exists !== false && setupQuery.data?.contents !== undefined,
+    state,
+    withdrawn,
+    refresh: () => {
+      setupQuery.refresh();
+      stateQuery.refresh();
+      withdrawnQuery.refresh();
+    },
+  };
+}
+
+export function findPlaceOverlaps(
+  addOns: readonly AddOnEntry[],
+): Map<string, Map<string, string[]>> {
+  const ownersByPlace = new Map<string, string[]>();
+  for (const addOn of addOns) {
+    if (!addOn.enabled) continue;
+    for (const place of addOn.places) {
+      const owners = ownersByPlace.get(place) ?? [];
+      if (!owners.includes(addOn.name)) owners.push(addOn.name);
+      ownersByPlace.set(place, owners);
+    }
+  }
+  const overlaps = new Map<string, Map<string, string[]>>();
+  for (const addOn of addOns) {
+    if (!addOn.enabled) continue;
+    const perPlace = new Map<string, string[]>();
+    for (const place of addOn.places) {
+      const others = (ownersByPlace.get(place) ?? []).filter((name) => name !== addOn.name);
+      if (others.length > 0) perPlace.set(place, others);
+    }
+    if (perPlace.size > 0) overlaps.set(addOn.name, perPlace);
+  }
+  return overlaps;
+}
+
+export function hasPendingAddOnChanges(setup: AddOnsSetup, state: AddOnsState): boolean {
+  const desired = setup.addOns
+    .filter((entry) => entry.enabled)
+    .map((entry) => `${entry.name}@${entry.commit}`);
+  const active = state.addOns.map((entry) => `${entry.name}@${entry.commit}`);
+  if (desired.length !== active.length) return true;
+  return desired.some((item, index) => item !== active[index]);
+}
+
+export function buildApplyPrompt(homeDirectory: string): string {
+  const cli = joinHostPath(homeDirectory, "code", "t3-frontends", "cli", "index.mjs");
+  const applyPrompt = joinHostPath(homeDirectory, "code", "t3-frontends", "prompts", "apply.md");
+  const clashPrompt = joinHostPath(
+    homeDirectory,
+    "code",
+    "t3-frontends",
+    "prompts",
+    "fix-clash.md",
+  );
+  return [
+    "Apply my T3 Code add-ons:",
+    `\`node ${cli} apply --wait --json\``,
+    applyPrompt,
+    clashPrompt,
+  ].join("\n");
+}
+
+export const WITHDRAWN_FALLBACK_REASON = msg("Withdrawn from registry");
+
+export function useAddOnsTargetEnvironmentId(): EnvironmentId | null {
+  return usePrimaryEnvironmentId();
+}
