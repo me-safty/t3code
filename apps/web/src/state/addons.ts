@@ -5,12 +5,15 @@ import { Atom } from "effect/reactivity";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react";
+import { useEffect, useState } from "react";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { usePrimaryEnvironmentId } from "./environments";
 import { useFilesystemReadAccess } from "./filesystem";
 import { useEnvironmentQuery } from "./query";
 import { serverEnvironment } from "./server";
+
+export const DEFAULT_REGISTRY_REPO = "me-safty/t3-plugins";
 
 export const AddOnEntrySchema = Schema.Struct({
   name: Schema.String,
@@ -22,6 +25,24 @@ export const AddOnEntrySchema = Schema.Struct({
   allowUnapproved: Schema.optionalKey(Schema.Boolean),
 });
 export type AddOnEntry = typeof AddOnEntrySchema.Type;
+
+export const CatalogPluginSchema = Schema.Struct({
+  name: Schema.String,
+  displayName: Schema.optionalKey(Schema.String),
+  description: Schema.optionalKey(Schema.String),
+  author: Schema.optionalKey(Schema.String),
+  repo: Schema.String,
+  commit: Schema.String,
+  baseTag: Schema.String,
+  places: Schema.Array(Schema.String),
+});
+export type CatalogPlugin = typeof CatalogPluginSchema.Type;
+
+export const CatalogIndexSchema = Schema.Struct({
+  version: Schema.optionalKey(Schema.Number),
+  plugins: Schema.Array(CatalogPluginSchema),
+});
+export type CatalogIndex = typeof CatalogIndexSchema.Type;
 
 const SavedAnswerSchema = Schema.Struct({
   kind: Schema.String,
@@ -42,29 +63,32 @@ const SavedAnswerSchema = Schema.Struct({
 export const AddOnsSetupSchema = Schema.Struct({
   version: Schema.Number,
   t3Repo: Schema.NullOr(Schema.String),
+  cliPath: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  registryRepo: Schema.optionalKey(Schema.NullOr(Schema.String)),
   addOns: Schema.Array(AddOnEntrySchema),
   answers: Schema.Array(SavedAnswerSchema),
 });
 export type AddOnsSetup = typeof AddOnsSetupSchema.Type;
 
+const LayerRefSchema = Schema.Struct({ name: Schema.String, commit: Schema.String });
+
 export const AddOnsStateSchema = Schema.Struct({
   status: Schema.String,
   buildId: Schema.NullOr(Schema.String),
   previousBuildId: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  previousAddOns: Schema.optionalKey(
-    Schema.Array(Schema.Struct({ name: Schema.String, commit: Schema.String })),
-  ),
+  previousBaseLayer: Schema.optionalKey(Schema.NullOr(LayerRefSchema)),
+  previousAddOns: Schema.optionalKey(Schema.Array(LayerRefSchema)),
   hasPrevious: Schema.optionalKey(Schema.Boolean),
   t3Tag: Schema.NullOr(Schema.String),
-  baseLayer: Schema.optionalKey(
-    Schema.NullOr(Schema.Struct({ name: Schema.String, commit: Schema.String })),
-  ),
-  addOns: Schema.Array(Schema.Struct({ name: Schema.String, commit: Schema.String })),
+  baseLayer: Schema.optionalKey(Schema.NullOr(LayerRefSchema)),
+  addOns: Schema.Array(LayerRefSchema),
   appliedAt: Schema.NullOr(Schema.Number),
   expiresAt: Schema.NullOr(Schema.Number),
   keptAt: Schema.optionalKey(Schema.NullOr(Schema.Number)),
   rolledBackAt: Schema.optionalKey(Schema.NullOr(Schema.Number)),
   rollbackReason: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  callbackUrl: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  callbackToken: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 export type AddOnsState = typeof AddOnsStateSchema.Type;
 
@@ -86,6 +110,7 @@ export interface WithdrawnWarning {
 const decodeSetup = Schema.decodeUnknownOption(Schema.fromJsonString(AddOnsSetupSchema));
 const decodeState = Schema.decodeUnknownOption(Schema.fromJsonString(AddOnsStateSchema));
 const decodeWithdrawn = Schema.decodeUnknownOption(Schema.fromJsonString(WithdrawnListSchema));
+const decodeCatalog = Schema.decodeUnknownOption(Schema.fromJsonString(CatalogIndexSchema));
 
 export const EMPTY_SETUP: AddOnsSetup = {
   version: 1,
@@ -118,6 +143,12 @@ export function joinHostPath(base: string, ...parts: readonly string[]): string 
   return [trimmedBase, ...cleanParts].join(sep);
 }
 
+function resolveAppRootFromCliPath(cliPath: string): string {
+  const normalized = cliPath.replace(/[\\/]+$/, "");
+  const match = normalized.match(/^(.*)[\\/]cli[\\/][^\\/]+$/);
+  return match?.[1] ?? normalized;
+}
+
 const IDLE_CONFIG_ATOM = Atom.make(null).pipe(Atom.withLabel("settings:add-ons:idle-config"));
 
 export function useAddOnsHost() {
@@ -127,40 +158,78 @@ export function useAddOnsHost() {
   );
   const { canReadFiles } = useFilesystemReadAccess(environmentId);
   const homeDirectory = environmentId ? (config?.homeDirectory ?? null) : null;
-  const frontendsDir = homeDirectory ? joinHostPath(homeDirectory, ".t3-frontends") : null;
-  const setupPath = frontendsDir ? joinHostPath(frontendsDir, "setup.json") : null;
-  const statePath = frontendsDir ? joinHostPath(frontendsDir, "state.json") : null;
-  const withdrawnPath = homeDirectory
-    ? joinHostPath(homeDirectory, "code", "t3-frontends", "registry", "withdrawn.json")
+  const pluginsDir = homeDirectory ? joinHostPath(homeDirectory, ".t3-plugins") : null;
+  const defaultAppDir = pluginsDir ? joinHostPath(pluginsDir, "app") : null;
+  const defaultCliPath = defaultAppDir ? joinHostPath(defaultAppDir, "cli", "index.mjs") : null;
+  const setupPath = pluginsDir ? joinHostPath(pluginsDir, "setup.json") : null;
+  const statePath = pluginsDir ? joinHostPath(pluginsDir, "state.json") : null;
+  const localWithdrawnPath = defaultAppDir
+    ? joinHostPath(defaultAppDir, "registry", "withdrawn.json")
+    : null;
+  const localCatalogPath = defaultAppDir
+    ? joinHostPath(defaultAppDir, "registry", "index.json")
     : null;
   return {
     environmentId,
     canReadFiles,
     homeDirectory,
-    frontendsDir,
+    pluginsDir,
+    defaultAppDir,
+    defaultCliPath,
     setupPath,
     statePath,
-    withdrawnPath,
+    localWithdrawnPath,
+    localCatalogPath,
   };
 }
 
 export function useAddOnsData() {
   const host = useAddOnsHost();
   const read = (filePath: string | null) =>
-    host.environmentId && host.canReadFiles && host.frontendsDir && filePath
+    host.environmentId && host.canReadFiles && host.pluginsDir && filePath
       ? addOnsFileQuery({
           environmentId: host.environmentId,
-          input: { cwd: host.frontendsDir, relativePath: filePath, allowMissing: true },
+          input: { cwd: host.pluginsDir, relativePath: filePath, allowMissing: true },
         })
       : null;
 
   const setupQuery = useEnvironmentQuery(read(host.setupPath));
   const stateQuery = useEnvironmentQuery(read(host.statePath));
-  const withdrawnQuery = useEnvironmentQuery(read(host.withdrawnPath));
+  const withdrawnQuery = useEnvironmentQuery(read(host.localWithdrawnPath));
+  const catalogQuery = useEnvironmentQuery(read(host.localCatalogPath));
 
   const setup = Option.getOrElse(decodeSetup(setupQuery.data?.contents), () => EMPTY_SETUP);
   const state = Option.getOrElse(decodeState(stateQuery.data?.contents), () => EMPTY_STATE);
   const withdrawnRaw = Option.getOrElse(decodeWithdrawn(withdrawnQuery.data?.contents), () => []);
+  const localCatalog = Option.getOrElse(
+    decodeCatalog(catalogQuery.data?.contents),
+    (): CatalogIndex => ({ plugins: [] }),
+  );
+
+  const registryRepo = setup.registryRepo ?? DEFAULT_REGISTRY_REPO;
+  const [remoteCatalog, setRemoteCatalog] = useState<readonly CatalogPlugin[] | null>(null);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Fetches the live GitHub plugin catalog for the configured registry repo.
+  useEffect(() => {
+    let cancelled = false;
+    const url = `https://raw.githubusercontent.com/${registryRepo}/main/registry/index.json`;
+    void fetch(url)
+      .then((res) => (res.ok ? res.text() : null))
+      .then((text) => {
+        if (cancelled || !text) return;
+        const parsed = decodeCatalog(text);
+        if (Option.isSome(parsed)) {
+          setRemoteCatalog(parsed.value.plugins);
+        }
+      })
+      .catch(() => {
+        // Offline or blocked; fall back to local catalog.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [registryRepo]);
+
   const withdrawn = new Map<string, WithdrawnWarning>();
   for (const item of withdrawnRaw) {
     if (typeof item === "string") {
@@ -173,16 +242,22 @@ export function useAddOnsData() {
     }
   }
 
+  const cliPath = setup.cliPath ?? host.defaultCliPath;
+  const appDir = cliPath ? resolveAppRootFromCliPath(cliPath) : host.defaultAppDir;
+  const catalog = remoteCatalog && remoteCatalog.length > 0 ? remoteCatalog : localCatalog.plugins;
+
   return {
-    host,
+    host: { ...host, cliPath, appDir, registryRepo },
     setup,
     setupExists: setupQuery.data?.exists !== false && setupQuery.data?.contents !== undefined,
     state,
+    catalog,
     withdrawn,
     refresh: () => {
       setupQuery.refresh();
       stateQuery.refresh();
       withdrawnQuery.refresh();
+      catalogQuery.refresh();
     },
   };
 }
@@ -221,7 +296,7 @@ export function hasPendingAddOnChanges(setup: AddOnsSetup, state: AddOnsState): 
   return desired.some((item, index) => item !== active[index]);
 }
 
-function shellQuote(value: string): string {
+export function shellQuote(value: string): string {
   return `'${value.replace(/'/g, "'\\''")}'`;
 }
 
@@ -284,23 +359,17 @@ export function buildPendingCliCommands(
 }
 
 export function buildApplyPrompt(
-  homeDirectory: string,
+  cliPath: string,
+  appDir: string,
   baseSetup?: AddOnsSetup,
   desiredSetup?: AddOnsSetup,
 ): string {
-  const cli = joinHostPath(homeDirectory, "code", "t3-frontends", "cli", "index.mjs");
-  const applyPrompt = joinHostPath(homeDirectory, "code", "t3-frontends", "prompts", "apply.md");
-  const clashPrompt = joinHostPath(
-    homeDirectory,
-    "code",
-    "t3-frontends",
-    "prompts",
-    "fix-clash.md",
-  );
+  const applyPrompt = joinHostPath(appDir, "prompts", "apply.md");
+  const clashPrompt = joinHostPath(appDir, "prompts", "fix-clash.md");
   const pending =
-    baseSetup && desiredSetup ? buildPendingCliCommands(cli, baseSetup, desiredSetup) : [];
-  const fullCommand = [...pending, `node ${shellQuote(cli)} apply --wait --json`].join(" && ");
-  return ["Apply my T3 Code add-ons:", `\`${fullCommand}\``, applyPrompt, clashPrompt].join("\n");
+    baseSetup && desiredSetup ? buildPendingCliCommands(cliPath, baseSetup, desiredSetup) : [];
+  const fullCommand = [...pending, `node ${shellQuote(cliPath)} apply --wait --json`].join(" && ");
+  return ["Apply my T3 Code plugins:", `\`${fullCommand}\``, applyPrompt, clashPrompt].join("\n");
 }
 
 export function sameAddOnsConfig(a: AddOnsSetup, b: AddOnsSetup): boolean {

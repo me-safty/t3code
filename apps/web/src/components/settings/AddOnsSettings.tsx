@@ -20,10 +20,12 @@ import {
   type AddOnsState,
   buildApplyPrompt,
   buildPendingCliCommands,
+  type CatalogPlugin,
   findPlaceOverlaps,
   hasPendingAddOnChanges,
   joinHostPath,
   sameAddOnsConfig,
+  shellQuote,
   useAddOnsData,
 } from "../../state/addons";
 import { projectEnvironment } from "../../state/projects";
@@ -46,27 +48,43 @@ const DOT_COLORS = [
 
 const DraftSetupSchema = Schema.NullOr(AddOnsSetupSchema);
 
-interface PresetAddOn {
-  readonly name: string;
-  readonly label: string;
-  readonly description: string;
-  readonly places: readonly string[];
-}
-
-const KNOWN_PRESETS: readonly PresetAddOn[] = [
+const FALLBACK_CATALOG: readonly CatalogPlugin[] = [
   {
     name: "thread-bar",
-    label: msg("Thread bar"),
+    displayName: msg("Thread bar"),
     description: msg("28px status strip under each thread; details box starts closed."),
+    repo: "https://github.com/me-safty/t3code.git",
+    commit: "2a92bcec7e257fe739b4fcb1c768ca0566bf26ee",
+    baseTag: "v0.1.18-nightly.20261219.6465",
     places: ["thread-footer", "thread-details-panel"],
   },
   {
     name: "compact-sidebar",
-    label: msg("Compact sidebar"),
+    displayName: msg("Compact sidebar"),
     description: msg("Tighter sidebar menu button and thread row padding."),
+    repo: "https://github.com/me-safty/t3code.git",
+    commit: "9c747eac546bf6869f2b70d02e2eeb63179b9411",
+    baseTag: "v0.1.18-nightly.20261219.6465",
     places: ["sidebar-rows"],
   },
 ];
+
+async function sendKeepCallback(
+  callbackUrl: string,
+  action: "keep" | "undo",
+  token: string,
+): Promise<boolean> {
+  try {
+    const res = await fetch(callbackUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action, token }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
 
 export function AddOnsKeepBanner() {
   const gt = useGT();
@@ -74,6 +92,10 @@ export function AddOnsKeepBanner() {
   const writeFile = useAtomCommand(projectEnvironment.writeFile, { reportFailure: false });
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
+  const [fallbackNotice, setFallbackNotice] = useState<{
+    readonly buildId: string | null;
+    readonly text: string;
+  } | null>(null);
 
   const pending = state.status === "pending-keep" && state.expiresAt !== null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keeps the Keep countdown in step with the wall-clock timer while pending.
@@ -83,12 +105,26 @@ export function AddOnsKeepBanner() {
     return () => window.clearInterval(id);
   }, [pending]);
 
-  if (!pending || !host.environmentId || !host.frontendsDir) return null;
+  if (!pending || !host.environmentId || !host.pluginsDir) return null;
   const secondsLeft = Math.max(0, Math.ceil(((state.expiresAt ?? now) - now) / 1000));
+  const fallbackMessage =
+    fallbackNotice && fallbackNotice.buildId === state.buildId ? fallbackNotice.text : null;
 
   const updateState = async (nextStatus: "kept" | "undo-requested") => {
-    if (!host.environmentId || !host.frontendsDir) return;
+    if (!host.environmentId || !host.pluginsDir) return;
     setBusy(true);
+    setFallbackNotice(null);
+    const action = nextStatus === "kept" ? "keep" : "undo";
+
+    if (state.callbackUrl) {
+      const ok = await sendKeepCallback(state.callbackUrl, action, state.callbackToken ?? "");
+      if (ok) {
+        setBusy(false);
+        refresh();
+        return;
+      }
+    }
+
     const next: AddOnsState = {
       ...state,
       status: nextStatus,
@@ -98,20 +134,28 @@ export function AddOnsKeepBanner() {
     const result = await writeFile({
       environmentId: host.environmentId,
       input: {
-        cwd: host.frontendsDir,
+        cwd: host.pluginsDir,
         relativePath: "state.json",
         contents: `${JSON.stringify(next, null, 2)}\n`,
       },
     });
     setBusy(false);
-    if (result._tag === "Failure" && host.homeDirectory) {
-      const cli = joinHostPath(host.homeDirectory, "code", "t3-frontends", "cli", "index.mjs");
-      const action = nextStatus === "kept" ? "keep" : "undo";
+    if (result._tag === "Failure") {
+      const cli = host.cliPath ?? "t3-plugins";
+      const cmd = host.cliPath ? `node ${shellQuote(cli)} ${action}` : `t3-plugins ${action}`;
+      let copied = false;
       try {
-        await navigator.clipboard.writeText(`node '${cli}' ${action}`);
+        await navigator.clipboard.writeText(cmd);
+        copied = true;
       } catch {
-        // Ignore clipboard failure when host denies access.
+        copied = false;
       }
+      setFallbackNotice({
+        buildId: state.buildId,
+        text: copied
+          ? gt`Could not save directly. Copied "${{ cmd }}" to clipboard; run it in terminal.`
+          : gt`Could not save directly. Run "${{ cmd }}" in terminal.`,
+      });
       return;
     }
     refresh();
@@ -121,29 +165,32 @@ export function AddOnsKeepBanner() {
     <div
       role="alertdialog"
       aria-label={gt`Keep add-on setup`}
-      className="fixed right-4 bottom-4 z-100 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-popover px-4 py-3 text-sm text-popover-foreground shadow-lg"
+      className="fixed right-4 bottom-4 z-100 flex max-w-md flex-col gap-2 rounded-lg border border-border bg-popover px-4 py-3 text-sm text-popover-foreground shadow-lg"
     >
-      <span>
-        <T>
-          Keep this setup? Going back in{" "}
-          <strong>
-            <Var>{secondsLeft}</Var> s
-          </strong>
-        </T>
-      </span>
-      <div className="flex items-center gap-2">
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={busy}
-          onClick={() => void updateState("undo-requested")}
-        >
-          <T>Go back</T>
-        </Button>
-        <Button size="sm" disabled={busy} onClick={() => void updateState("kept")}>
-          <T>Keep</T>
-        </Button>
+      <div className="flex flex-wrap items-center gap-3">
+        <span>
+          <T>
+            Keep this setup? Going back in{" "}
+            <strong>
+              <Var>{secondsLeft}</Var> s
+            </strong>
+          </T>
+        </span>
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => void updateState("undo-requested")}
+          >
+            <T>Go back</T>
+          </Button>
+          <Button size="sm" disabled={busy} onClick={() => void updateState("kept")}>
+            <T>Keep</T>
+          </Button>
+        </div>
       </div>
+      {fallbackMessage ? <p className="text-xs text-muted-foreground">{fallbackMessage}</p> : null}
     </div>,
     document.body,
   );
@@ -161,7 +208,7 @@ export function AddOnsSettingsPanel() {
   const gt = useGT();
   const m = useMessages();
   const navigate = useNavigate();
-  const { host, setup: rawDiskSetup, state, withdrawn, refresh } = useAddOnsData();
+  const { host, setup: rawDiskSetup, state, catalog, withdrawn, refresh } = useAddOnsData();
   const [rawDraftSetup, setDraftSetup] = useLocalStorage(
     "t3code:addons:draft",
     null,
@@ -180,20 +227,20 @@ export function AddOnsSettingsPanel() {
   const [name, setName] = useState("");
   const [repo, setRepo] = useState("");
   const [commit, setCommit] = useState("");
-  const [baseTag, setBaseTag] = useState("v0.1.18-nightly.20261219.6465");
+  const [baseTag, setBaseTag] = useState(state.t3Tag ?? "v0.1.18-nightly.20261219.6465");
   const [placesInput, setPlacesInput] = useState("");
 
   const overlaps = findPlaceOverlaps(setup.addOns);
   const pendingChanges =
     !sameAddOnsConfig(setup, diskSetup) || hasPendingAddOnChanges(setup, state);
-  const cliPath = host.homeDirectory
-    ? joinHostPath(host.homeDirectory, "code", "t3-frontends", "cli", "index.mjs")
-    : "cli/index.mjs";
+  const cliPath = host.cliPath ?? "cli/index.mjs";
+  const usingFallbackCatalog = catalog.length === 0;
+  const catalogEntries = usingFallbackCatalog ? FALLBACK_CATALOG : catalog;
 
   const persistSetup = async (nextSetup: AddOnsSetup): Promise<boolean> => {
     setError(null);
     setDraftSetup(sameAddOnsConfig(nextSetup, diskSetup) ? null : nextSetup);
-    if (!host.environmentId || !host.frontendsDir) {
+    if (!host.environmentId || !host.pluginsDir) {
       setNotice(gt`Changes saved locally. Press Apply changes to save and rebuild.`);
       return true;
     }
@@ -201,7 +248,7 @@ export function AddOnsSettingsPanel() {
     const result = await writeFile({
       environmentId: host.environmentId,
       input: {
-        cwd: host.frontendsDir,
+        cwd: host.pluginsDir,
         relativePath: "setup.json",
         contents: `${JSON.stringify(nextSetup, null, 2)}\n`,
       },
@@ -282,8 +329,8 @@ export function AddOnsSettingsPanel() {
   };
 
   const openApplyThread = () => {
-    if (!host.homeDirectory) return;
-    const prompt = buildApplyPrompt(host.homeDirectory, diskSetup, setup);
+    if (!host.cliPath || !host.appDir) return;
+    const prompt = buildApplyPrompt(host.cliPath, host.appDir, diskSetup, setup);
     void navigate({
       href: `/new?${new URLSearchParams({ prompt }).toString()}`,
     });
@@ -291,7 +338,7 @@ export function AddOnsSettingsPanel() {
 
   const copyCommand = async () => {
     const pending = buildPendingCliCommands(cliPath, diskSetup, setup);
-    const command = [...pending, `node '${cliPath}' apply --wait --json`].join(" && ");
+    const command = [...pending, `node ${shellQuote(cliPath)} apply --wait --json`].join(" && ");
     try {
       await navigator.clipboard.writeText(command);
       setCopied(true);
@@ -301,12 +348,15 @@ export function AddOnsSettingsPanel() {
     }
   };
 
-  const openAddPresetThread = (presetName: string) => {
-    if (!host.homeDirectory) return;
+  const openAddCatalogThread = (plugin: CatalogPlugin) => {
+    if (!host.cliPath || !host.appDir) return;
+    const addCmd = `node ${shellQuote(host.cliPath)} add ${shellQuote(plugin.name)}`;
+    const applyCmd = `node ${shellQuote(host.cliPath)} apply --wait --json`;
     const prompt = [
-      `Add ${presetName}:`,
-      `\`node ${cliPath} add ${presetName} && node ${cliPath} apply --wait --json\``,
-      joinHostPath(host.homeDirectory, "code", "t3-frontends", "prompts", "apply.md"),
+      `Add ${plugin.name}:`,
+      `\`${addCmd} && ${applyCmd}\``,
+      joinHostPath(host.appDir, "prompts", "apply.md"),
+      joinHostPath(host.appDir, "prompts", "fix-clash.md"),
     ].join("\n");
     void navigate({
       href: `/new?${new URLSearchParams({ prompt }).toString()}`,
@@ -455,7 +505,7 @@ export function AddOnsSettingsPanel() {
               {copied ? <T>Copied</T> : <T>Copy command</T>}
             </Button>
           </div>
-          <Button size="sm" disabled={saving || !host.homeDirectory} onClick={openApplyThread}>
+          <Button size="sm" disabled={saving || !host.cliPath} onClick={openApplyThread}>
             <T>Apply changes</T>
           </Button>
         </div>
@@ -464,31 +514,38 @@ export function AddOnsSettingsPanel() {
       {browseOpen ? (
         <SettingsSection
           title={gt`Add an add-on`}
-          description={gt`Pick from your local registry or enter a git repo and commit.`}
+          description={gt`Pick from the t3-plugins registry on GitHub or enter any git repo and commit.`}
         >
           <div className="divide-y divide-border">
-            {KNOWN_PRESETS.filter(
-              (preset) => !setup.addOns.some((item) => item.name === preset.name),
-            ).map((preset) => (
-              <div
-                key={preset.name}
-                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="font-medium">{m(preset.label)}</div>
-                  <p className="text-xs text-muted-foreground">
-                    {m(preset.description)} ({preset.places.join(", ")})
-                  </p>
-                </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => openAddPresetThread(preset.name)}
+            {catalogEntries
+              .filter(
+                (plugin) =>
+                  plugin.name !== BASE_LAYER_NAME &&
+                  !setup.addOns.some((item) => item.name === plugin.name),
+              )
+              .map((plugin) => (
+                <div
+                  key={plugin.name}
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
                 >
-                  <T>Add</T>
-                </Button>
-              </div>
-            ))}
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium">
+                      {usingFallbackCatalog && plugin.displayName
+                        ? m(plugin.displayName)
+                        : (plugin.displayName ?? plugin.name)}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {usingFallbackCatalog && plugin.description
+                        ? m(plugin.description)
+                        : (plugin.description ?? plugin.name)}
+                      {plugin.places.length > 0 ? ` (${plugin.places.join(", ")})` : ""}
+                    </p>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={() => openAddCatalogThread(plugin)}>
+                    <T>Add</T>
+                  </Button>
+                </div>
+              ))}
 
             <div className="grid gap-3 px-4 py-4 sm:grid-cols-2">
               <label className="grid gap-1 text-xs font-medium">
@@ -496,15 +553,15 @@ export function AddOnsSettingsPanel() {
                 <Input
                   value={name}
                   onChange={(event) => setName(event.target.value)}
-                  placeholder="my-addon"
+                  placeholder="my-plugin"
                 />
               </label>
               <label className="grid gap-1 text-xs font-medium">
-                <T>Repo path or URL</T>
+                <T>Repo URL or path</T>
                 <Input
                   value={repo}
                   onChange={(event) => setRepo(event.target.value)}
-                  placeholder="/path/to/repo"
+                  placeholder="https://github.com/user/t3code.git"
                 />
               </label>
               <label className="grid gap-1 text-xs font-medium">
