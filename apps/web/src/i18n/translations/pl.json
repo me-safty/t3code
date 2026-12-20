@@ -25477,5 +25477,36 @@
   "4b0d04596075e4c8": "Każde repozytorium używa konta domyślnego. Dodaj nadpisanie, aby użyć innego loginu dla właściciela lub repozytorium.",
   "1c62629150f90c20": "Wszystkie repozytoria tego właściciela",
   "d474542c17ada902": "Dodaj nadpisanie",
-  "8077d6efcae6cf94": "Wczytywanie zgłoszeń"
+  "8077d6efcae6cf94": "Wczytywanie zgłoszeń",
+  "256148f1a73c1d67": "Stan wątku",
+  "47cb3e4b1a70032b": "Gałąź i zmiany",
+  "7b553c2274ac5106": "Kolejka ciężkich zadań",
+  "c817af2b44caa04f": ["Pracuje: ", ["count"]],
+  "60c7507efe7b9156": "Serwery deweloperskie",
+  "8a2bea1df682031d": "Limit użycia",
+  "85ee698ec4e66793": ["Wykorzystano ", ["percent"], "%"],
+  "4a60f0faf05b4ef1": "Komputer",
+  "9a94b470edc8a596": ["Czeka: ", ["count"]],
+  "96a78ab71659bae1": "Procesor, pamięć i dysk",
+  "6fa075e63da96554": "Wybierz zawartość paska",
+  "ecef82a6e14e5ab8": ["Czeka od ", ["duration"]],
+  "efbee1d32753f510": "Pokaż na pasku",
+  "999cb4c6ee9f4d68": "Pracujące wątki",
+  "92f77a1176f20adb": ["Serwery: ", ["count"]],
+  "d32a3bb7e7e25963": ["Działa: ", ["count"]],
+  "d749bde8df40005f": ["Pozostało ", ["percent"], "%"],
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " działający agent"],
+        "few": [["count"], " działające agenty"],
+        "many": [["count"], " działających agentów"],
+        "other": [["count"], " działającego agenta"]
+      }
+    ]
+  ],
+  "f2677136ffdb7016": ["Działa od ", ["duration"]],
+  "719440780cb7a9e2": "Puste elementy pozostają ukryte."
 }

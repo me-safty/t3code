@@ -1420,6 +1420,7 @@ export default function ChatView(props: ChatViewProps) {
   const rightPanelMaximized =
     !embedded && canMaximizeRightPanel && rightPanelState.maximized === true;
   const inlineRightPanelOwnsTitleBar = rightPanelOpen && !shouldUsePlanSidebarSheet;
+  const [threadBarElement, setThreadBarElement] = useState<HTMLDivElement | null>(null);
   const [threadPanelPopoverHandle] = useState(PopoverCreateHandle);
   const [chatCanvasStore] = useState(createChatCanvasStore);
 
@@ -4761,6 +4762,8 @@ export default function ChatView(props: ChatViewProps) {
                 <ThreadDetailsPanel
                   anchor={threadPanelPopoverAnchorRef}
                   handle={threadPanelPopoverHandle}
+                  barElement={threadBarElement}
+                  hasAgents={subagentsSurfaceAvailable}
                   forceNewWorktree={multipleModelSelections !== null}
                   environmentId={detailsEnvironmentId}
                   threadId={detailsThreadId}
@@ -4972,7 +4975,10 @@ export default function ChatView(props: ChatViewProps) {
       checkpoints={serverProjection?.checkpoints}
       checkpointScopes={serverProjection?.checkpointScopes}
     >
-      {content}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {content}
+        {embedded ? null : <div ref={setThreadBarElement} />}
+      </div>
     </FileMetadataThreadProvider>
   );
 }

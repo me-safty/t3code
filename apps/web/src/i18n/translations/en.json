@@ -23466,5 +23466,31 @@
   "4b0d04596075e4c8": "Every repository uses the default account. Add an override to use another login for one owner or repository.",
   "1c62629150f90c20": "All of this owner's repositories",
   "d474542c17ada902": "Add override",
-  "8077d6efcae6cf94": "Loading issues"
+  "8077d6efcae6cf94": "Loading issues",
+  "256148f1a73c1d67": "Thread status",
+  "47cb3e4b1a70032b": "Branch and changes",
+  "7b553c2274ac5106": "Heavy job queue",
+  "c817af2b44caa04f": [["count"], " working"],
+  "60c7507efe7b9156": "Dev servers",
+  "8a2bea1df682031d": "Usage limit",
+  "85ee698ec4e66793": [["percent"], "% used"],
+  "4a60f0faf05b4ef1": "Machine",
+  "9a94b470edc8a596": [["count"], " waiting"],
+  "96a78ab71659bae1": "CPU, memory, and disk",
+  "6fa075e63da96554": "Choose what the bar shows",
+  "ecef82a6e14e5ab8": ["Waiting for ", ["duration"]],
+  "efbee1d32753f510": "Show in the bar",
+  "999cb4c6ee9f4d68": "Working threads",
+  "92f77a1176f20adb": [["count"], " servers"],
+  "d32a3bb7e7e25963": [["count"], " running"],
+  "d749bde8df40005f": [["percent"], "% left"],
+  "50afe6811d267db9": [
+    [
+      "count",
+      "plural",
+      { "one": [["count"], " agent running"], "other": [["count"], " agents running"] }
+    ]
+  ],
+  "f2677136ffdb7016": ["Running for ", ["duration"]],
+  "719440780cb7a9e2": "Empty items stay hidden."
 }

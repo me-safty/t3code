@@ -447,7 +447,37 @@ function limitReading(
   return { window, pool, weeklyMembers, left, displayed, pace, timeLeft, next, ahead, tone };
 }
 
-function limitValueColor(tone: UsageTone) {
+export function useTightestLimit({
+  environmentId,
+  cwd,
+  providerInstanceId,
+  model,
+  sources,
+}: Omit<ThreadDetailsUsageInput, "contextWindow"> & {
+  readonly environmentId: EnvironmentId;
+  readonly cwd: string | null;
+}) {
+  const providers = resolveProvidersForCwd(
+    useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS,
+    cwd,
+  );
+  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+  const now = Date.parse(`${useNowMinute()}:00Z`);
+  const resolved = resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now);
+  const windows =
+    resolved?.kind === "pool"
+      ? resolved.windows
+      : resolved?.kind === "instance" && limitsNotice(resolved.limits) === null
+        ? resolved.limits.windows
+        : [];
+  const quotas = resolveThreadHttpQuotas(providerInstanceId, sources);
+  const [tightest] = [...windows, ...quotas.map((quota) => quota.window)]
+    .map((window) => limitReading(window, now, showUsed))
+    .toSorted((a, b) => a.left - b.left);
+  return tightest === undefined ? null : { ...tightest, showUsed };
+}
+
+export function limitValueColor(tone: UsageTone) {
   return tone === "error"
     ? "text-error-foreground"
     : tone === "warning"

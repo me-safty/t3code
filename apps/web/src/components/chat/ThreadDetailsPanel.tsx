@@ -18,6 +18,8 @@ import GitActionsControl from "../GitActionsControl";
 import ProjectScriptsControl, { type ProjectScriptActionResult } from "../ProjectScriptsControl";
 import { T } from "gt-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { ThreadBarHost } from "./ThreadBar";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { OpenInPicker } from "./OpenInPicker";
 import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
@@ -104,6 +106,8 @@ interface ThreadDetailsPanelProps extends Pick<
   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
   usage: ThreadDetailsUsageInput;
   taskList: TaskListPlan | null;
+  barElement?: HTMLElement | null;
+  hasAgents?: boolean;
 }
 
 const scratchWorkspaceRootAtomFamily = Atom.family((environmentId: EnvironmentId) =>
@@ -173,7 +177,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
       : {}),
   };
 
-  return (
+  const detailsCard = (
     <ThreadDetailsCard
       threadRef={{ environmentId: props.environmentId, threadId: props.threadId }}
       anchor={props.anchor}
@@ -405,5 +409,36 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
         );
       }}
     </ThreadDetailsCard>
+  );
+  if (!props.barElement) return detailsCard;
+  return (
+    <>
+      {detailsCard}
+      {createPortal(
+        <ThreadBarHost
+          threadRef={activeThreadRef}
+          project={project}
+          offersGit={offersGit}
+          folderIsRepo={folderIsRepo}
+          tracksFolders={tracksFolders}
+          taskFolder={taskFolder}
+          gitCwd={props.gitCwd}
+          activeProjectName={props.activeProjectName}
+          workspaceMutationId={props.workspaceMutationId}
+          draftId={props.draftId}
+          composerTarget={props.composerDraftTarget}
+          availableEnvironments={props.availableEnvironments}
+          onEnvironmentChange={props.onEnvironmentChange}
+          autoEnvironmentLabel={props.autoEnvironmentLabel}
+          onAutoEnvironment={props.onAutoEnvironment}
+          offersWorkspaceModes={props.offersWorkspaceModes}
+          branchToolbarProps={branchToolbarProps}
+          onOpenChanges={props.onOpenChanges}
+          usage={props.usage}
+          hasAgents={props.hasAgents ?? false}
+        />,
+        props.barElement,
+      )}
+    </>
   );
 }
