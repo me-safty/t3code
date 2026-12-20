@@ -1,0 +1,12 @@
+[data-sidebar="sidebar"] {
+  --t3-addon-compact-sidebar: 1;
+}
+
+[data-sidebar="sidebar"] [data-sidebar="menu-button"] {
+  min-height: 1.75rem;
+  padding-block: 0.1875rem;
+}
+
+[data-sidebar="sidebar"] [data-thread-id] {
+  padding-block: 0.125rem;
+}
