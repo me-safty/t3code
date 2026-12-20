@@ -66,12 +66,6 @@ const KNOWN_PRESETS: readonly PresetAddOn[] = [
     description: msg("Tighter sidebar menu button and thread row padding."),
     places: ["sidebar-rows"],
   },
-  {
-    name: "addons-manager",
-    label: msg("Add-ons settings page"),
-    description: msg("Manage, toggle, reorder, and apply add-ons inside Settings."),
-    places: ["settings-addons"],
-  },
 ];
 
 export function AddOnsKeepBanner() {
@@ -531,6 +525,14 @@ export function AddOnsSettingsPanel() {
             </div>
           </div>
         </SettingsSection>
+      ) : null}
+
+      {state.baseLayer ? (
+        <p className="mt-4 text-right font-mono text-2xs text-muted-foreground">
+          <T>
+            Add-ons manager <Var>{state.baseLayer.commit.slice(0, 10)}</Var> · built in
+          </T>
+        </p>
       ) : null}
     </SettingsPageContainer>
   );

@@ -56,6 +56,9 @@ export const AddOnsStateSchema = Schema.Struct({
   ),
   hasPrevious: Schema.optionalKey(Schema.Boolean),
   t3Tag: Schema.NullOr(Schema.String),
+  baseLayer: Schema.optionalKey(
+    Schema.NullOr(Schema.Struct({ name: Schema.String, commit: Schema.String })),
+  ),
   addOns: Schema.Array(Schema.Struct({ name: Schema.String, commit: Schema.String })),
   appliedAt: Schema.NullOr(Schema.Number),
   expiresAt: Schema.NullOr(Schema.Number),
