@@ -10,6 +10,7 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import {
@@ -122,11 +123,11 @@ export function AddOnsKeepBanner() {
     refresh();
   };
 
-  return (
+  return createPortal(
     <div
       role="alertdialog"
       aria-label={gt`Keep add-on setup`}
-      className="fixed right-4 bottom-4 z-50 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-popover px-4 py-3 text-sm text-popover-foreground shadow-lg"
+      className="fixed right-4 bottom-4 z-100 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-popover px-4 py-3 text-sm text-popover-foreground shadow-lg"
     >
       <span>
         <T>
@@ -149,7 +150,8 @@ export function AddOnsKeepBanner() {
           <T>Keep</T>
         </Button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
