@@ -218,7 +218,73 @@ export function hasPendingAddOnChanges(setup: AddOnsSetup, state: AddOnsState): 
   return desired.some((item, index) => item !== active[index]);
 }
 
-export function buildApplyPrompt(homeDirectory: string): string {
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, "'\\''")}'`;
+}
+
+export function buildPendingCliCommands(
+  cliPath: string,
+  baseSetup: AddOnsSetup,
+  desiredSetup: AddOnsSetup,
+): string[] {
+  const commands: string[] = [];
+  const baseByName = new Map(baseSetup.addOns.map((entry) => [entry.name, entry]));
+  const desiredByName = new Map(desiredSetup.addOns.map((entry) => [entry.name, entry]));
+
+  for (const entry of baseSetup.addOns) {
+    if (!desiredByName.has(entry.name)) {
+      commands.push(`node ${shellQuote(cliPath)} remove ${shellQuote(entry.name)}`);
+    }
+  }
+
+  for (const entry of desiredSetup.addOns) {
+    const prev = baseByName.get(entry.name);
+    const changedDefinition =
+      !prev ||
+      prev.repo !== entry.repo ||
+      prev.commit !== entry.commit ||
+      prev.baseTag !== entry.baseTag ||
+      prev.places.join(",") !== entry.places.join(",");
+    if (changedDefinition) {
+      const parts = [
+        `node ${shellQuote(cliPath)} add ${shellQuote(entry.name)}`,
+        `--repo ${shellQuote(entry.repo)}`,
+        `--commit ${shellQuote(entry.commit)}`,
+        `--base-tag ${shellQuote(entry.baseTag)}`,
+      ];
+      if (entry.places.length > 0) parts.push(`--places ${shellQuote(entry.places.join(","))}`);
+      if (entry.allowUnapproved) parts.push("--allow-unapproved");
+      if (!entry.enabled) parts.push("--off");
+      commands.push(parts.join(" "));
+    } else if (prev.enabled !== entry.enabled) {
+      commands.push(
+        `node ${shellQuote(cliPath)} ${entry.enabled ? "on" : "off"} ${shellQuote(entry.name)}`,
+      );
+    }
+  }
+
+  const baseOrder = baseSetup.addOns
+    .filter((entry) => desiredByName.has(entry.name))
+    .map((entry) => entry.name)
+    .join(",");
+  const desiredOrder = desiredSetup.addOns
+    .filter((entry) => baseByName.has(entry.name))
+    .map((entry) => entry.name)
+    .join(",");
+  if (desiredSetup.addOns.length > 1 && baseOrder !== desiredOrder) {
+    commands.push(
+      `node ${shellQuote(cliPath)} order ${desiredSetup.addOns.map((entry) => shellQuote(entry.name)).join(" ")}`,
+    );
+  }
+
+  return commands;
+}
+
+export function buildApplyPrompt(
+  homeDirectory: string,
+  baseSetup?: AddOnsSetup,
+  desiredSetup?: AddOnsSetup,
+): string {
   const cli = joinHostPath(homeDirectory, "code", "t3-frontends", "cli", "index.mjs");
   const applyPrompt = joinHostPath(homeDirectory, "code", "t3-frontends", "prompts", "apply.md");
   const clashPrompt = joinHostPath(
@@ -228,12 +294,26 @@ export function buildApplyPrompt(homeDirectory: string): string {
     "prompts",
     "fix-clash.md",
   );
-  return [
-    "Apply my T3 Code add-ons:",
-    `\`node ${cli} apply --wait --json\``,
-    applyPrompt,
-    clashPrompt,
-  ].join("\n");
+  const pending =
+    baseSetup && desiredSetup ? buildPendingCliCommands(cli, baseSetup, desiredSetup) : [];
+  const fullCommand = [...pending, `node ${shellQuote(cli)} apply --wait --json`].join(" && ");
+  return ["Apply my T3 Code add-ons:", `\`${fullCommand}\``, applyPrompt, clashPrompt].join("\n");
+}
+
+export function sameAddOnsConfig(a: AddOnsSetup, b: AddOnsSetup): boolean {
+  if (a.addOns.length !== b.addOns.length) return false;
+  return a.addOns.every((entry, index) => {
+    const other = b.addOns[index];
+    return (
+      other !== undefined &&
+      entry.name === other.name &&
+      entry.repo === other.repo &&
+      entry.commit === other.commit &&
+      entry.baseTag === other.baseTag &&
+      entry.enabled === other.enabled &&
+      entry.places.join(",") === other.places.join(",")
+    );
+  });
 }
 
 export const WITHDRAWN_FALLBACK_REASON = msg("Withdrawn from registry");

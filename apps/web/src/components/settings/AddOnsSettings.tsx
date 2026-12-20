@@ -11,14 +11,18 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { useLocalStorage } from "../../hooks/useLocalStorage";
 import {
   type AddOnEntry,
   type AddOnsSetup,
+  AddOnsSetupSchema,
   type AddOnsState,
   buildApplyPrompt,
+  buildPendingCliCommands,
   findPlaceOverlaps,
   hasPendingAddOnChanges,
   joinHostPath,
+  sameAddOnsConfig,
   useAddOnsData,
 } from "../../state/addons";
 import { projectEnvironment } from "../../state/projects";
@@ -28,15 +32,18 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
+import * as Schema from "effect/Schema";
 
 const DOT_COLORS = [
-  "var(--chart-1)",
-  "var(--chart-2)",
-  "var(--chart-3)",
-  "var(--chart-4)",
-  "var(--chart-5)",
-  "var(--chart-6)",
+  "var(--info)",
+  "var(--success)",
+  "var(--warning)",
+  "var(--primary)",
+  "var(--destructive)",
+  "var(--foreground)",
 ] as const;
+
+const DraftSetupSchema = Schema.NullOr(AddOnsSetupSchema);
 
 interface PresetAddOn {
   readonly name: string;
@@ -93,7 +100,7 @@ export function AddOnsKeepBanner() {
       expiresAt: nextStatus === "kept" ? null : state.expiresAt,
       ...(nextStatus === "kept" ? { keptAt: Date.now() } : {}),
     };
-    await writeFile({
+    const result = await writeFile({
       environmentId: host.environmentId,
       input: {
         cwd: host.frontendsDir,
@@ -102,6 +109,16 @@ export function AddOnsKeepBanner() {
       },
     });
     setBusy(false);
+    if (result._tag === "Failure" && host.homeDirectory) {
+      const cli = joinHostPath(host.homeDirectory, "code", "t3-frontends", "cli", "index.mjs");
+      const action = nextStatus === "kept" ? "keep" : "undo";
+      try {
+        await navigator.clipboard.writeText(`node '${cli}' ${action}`);
+      } catch {
+        // Ignore clipboard failure when host denies access.
+      }
+      return;
+    }
     refresh();
   };
 
@@ -140,9 +157,16 @@ export function AddOnsSettingsPanel() {
   const gt = useGT();
   const m = useMessages();
   const navigate = useNavigate();
-  const { host, setup, state, withdrawn, refresh } = useAddOnsData();
+  const { host, setup: diskSetup, state, withdrawn, refresh } = useAddOnsData();
+  const [draftSetup, setDraftSetup] = useLocalStorage(
+    "t3code:addons:draft",
+    null,
+    DraftSetupSchema,
+  );
+  const setup = draftSetup && !sameAddOnsConfig(draftSetup, diskSetup) ? draftSetup : diskSetup;
   const writeFile = useAtomCommand(projectEnvironment.writeFile, { reportFailure: false });
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [browseOpen, setBrowseOpen] = useState(false);
@@ -154,17 +178,19 @@ export function AddOnsSettingsPanel() {
   const [placesInput, setPlacesInput] = useState("");
 
   const overlaps = findPlaceOverlaps(setup.addOns);
-  const pendingChanges = hasPendingAddOnChanges(setup, state);
+  const pendingChanges =
+    !sameAddOnsConfig(setup, diskSetup) || hasPendingAddOnChanges(setup, state);
   const cliPath = host.homeDirectory
     ? joinHostPath(host.homeDirectory, "code", "t3-frontends", "cli", "index.mjs")
     : "cli/index.mjs";
 
   const persistSetup = async (nextSetup: AddOnsSetup): Promise<boolean> => {
-    if (!host.environmentId || !host.frontendsDir) {
-      setError(gt`Connect to a local environment to edit setup.json.`);
-      return false;
-    }
     setError(null);
+    setDraftSetup(sameAddOnsConfig(nextSetup, diskSetup) ? null : nextSetup);
+    if (!host.environmentId || !host.frontendsDir) {
+      setNotice(gt`Changes saved locally. Press Apply changes to save and rebuild.`);
+      return true;
+    }
     setSaving(true);
     const result = await writeFile({
       environmentId: host.environmentId,
@@ -176,9 +202,15 @@ export function AddOnsSettingsPanel() {
     });
     setSaving(false);
     if (result._tag === "Failure") {
-      setError(gt`Could not write setup.json.`);
-      return false;
+      setNotice(
+        sameAddOnsConfig(nextSetup, diskSetup)
+          ? null
+          : gt`Changes queued locally. Press Apply changes to save and rebuild.`,
+      );
+      return true;
     }
+    setDraftSetup(null);
+    setNotice(null);
     refresh();
     return true;
   };
@@ -245,14 +277,15 @@ export function AddOnsSettingsPanel() {
 
   const openApplyThread = () => {
     if (!host.homeDirectory) return;
-    const prompt = buildApplyPrompt(host.homeDirectory);
+    const prompt = buildApplyPrompt(host.homeDirectory, diskSetup, setup);
     void navigate({
       href: `/new?${new URLSearchParams({ prompt }).toString()}`,
     });
   };
 
   const copyCommand = async () => {
-    const command = `node ${cliPath} apply --wait --json`;
+    const pending = buildPendingCliCommands(cliPath, diskSetup, setup);
+    const command = [...pending, `node '${cliPath}' apply --wait --json`].join(" && ");
     try {
       await navigator.clipboard.writeText(command);
       setCopied(true);
@@ -299,6 +332,15 @@ export function AddOnsSettingsPanel() {
         >
           <AlertTriangleIcon className="size-4 shrink-0" aria-hidden />
           <span>{error}</span>
+        </div>
+      ) : null}
+
+      {notice ? (
+        <div
+          role="status"
+          className="mb-4 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-muted-foreground"
+        >
+          {notice}
         </div>
       ) : null}
 
