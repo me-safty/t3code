@@ -7,6 +7,7 @@ import {
   CheckIcon,
   CopyIcon,
   PlusIcon,
+  RefreshCwIcon,
   Trash2Icon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -208,7 +209,15 @@ export function AddOnsSettingsPanel() {
   const gt = useGT();
   const m = useMessages();
   const navigate = useNavigate();
-  const { host, setup: rawDiskSetup, state, catalog, withdrawn, refresh } = useAddOnsData();
+  const {
+    host,
+    setup: rawDiskSetup,
+    state,
+    catalog,
+    latestBaseLayer,
+    withdrawn,
+    refresh,
+  } = useAddOnsData();
   const [rawDraftSetup, setDraftSetup] = useLocalStorage(
     "t3code:addons:draft",
     null,
@@ -236,6 +245,16 @@ export function AddOnsSettingsPanel() {
   const cliPath = host.cliPath ?? "cli/index.mjs";
   const usingFallbackCatalog = catalog.length === 0;
   const catalogEntries = usingFallbackCatalog ? FALLBACK_CATALOG : catalog;
+  const catalogByName = new Map(catalogEntries.map((item) => [item.name, item]));
+  const outdatedAddOns = setup.addOns.filter((entry) => {
+    const latest = catalogByName.get(entry.name);
+    return latest !== undefined && latest.commit !== entry.commit;
+  });
+  const baseLayerOutdated =
+    latestBaseLayer !== null &&
+    state.baseLayer !== undefined &&
+    state.baseLayer !== null &&
+    latestBaseLayer.commit !== state.baseLayer.commit;
 
   const persistSetup = async (nextSetup: AddOnsSetup): Promise<boolean> => {
     setError(null);
@@ -363,6 +382,24 @@ export function AddOnsSettingsPanel() {
     });
   };
 
+  const openUpdateThread = (targetName?: string) => {
+    if (!host.cliPath || !host.appDir) return;
+    const updateCmd = targetName
+      ? `node ${shellQuote(host.cliPath)} update ${shellQuote(targetName)}`
+      : `node ${shellQuote(host.cliPath)} update`;
+    const applyCmd = `node ${shellQuote(host.cliPath)} apply --wait --json`;
+    const heading = targetName ? `Update ${targetName}:` : "Update my T3 Code plugins:";
+    const prompt = [
+      heading,
+      `\`${updateCmd} && ${applyCmd}\``,
+      joinHostPath(host.appDir, "prompts", "apply.md"),
+      joinHostPath(host.appDir, "prompts", "fix-clash.md"),
+    ].join("\n");
+    void navigate({
+      href: `/new?${new URLSearchParams({ prompt }).toString()}`,
+    });
+  };
+
   return (
     <SettingsPageContainer>
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
@@ -417,6 +454,9 @@ export function AddOnsSettingsPanel() {
             setup.addOns.map((addOn, index) => {
               const placeConflicts = overlaps.get(addOn.name);
               const withdrawnWarning = withdrawn.get(addOn.name);
+              const latestCatalog = catalogByName.get(addOn.name);
+              const hasUpdate =
+                latestCatalog !== undefined && latestCatalog.commit !== addOn.commit;
               const dotColor = DOT_COLORS[index % DOT_COLORS.length];
               return (
                 <div key={addOn.name} className="flex flex-wrap items-center gap-3 px-4 py-3">
@@ -431,6 +471,17 @@ export function AddOnsSettingsPanel() {
                       <span className="font-mono text-2xs text-muted-foreground">
                         {addOn.commit.slice(0, 10)}
                       </span>
+                      {hasUpdate ? (
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          disabled={saving || !host.cliPath}
+                          onClick={() => openUpdateThread(addOn.name)}
+                        >
+                          <RefreshCwIcon className="size-3" aria-hidden />
+                          <T>Update</T>
+                        </Button>
+                      ) : null}
                       {withdrawnWarning ? (
                         <Badge variant="destructive">
                           <T>Withdrawn</T>: <Var>{withdrawnWarning.reason}</Var>
@@ -505,9 +556,22 @@ export function AddOnsSettingsPanel() {
               {copied ? <T>Copied</T> : <T>Copy command</T>}
             </Button>
           </div>
-          <Button size="sm" disabled={saving || !host.cliPath} onClick={openApplyThread}>
-            <T>Apply changes</T>
-          </Button>
+          <div className="flex items-center gap-2">
+            {outdatedAddOns.length > 0 || baseLayerOutdated ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={saving || !host.cliPath}
+                onClick={() => openUpdateThread()}
+              >
+                <RefreshCwIcon className="size-3.5" aria-hidden />
+                <T>Update all</T>
+              </Button>
+            ) : null}
+            <Button size="sm" disabled={saving || !host.cliPath} onClick={openApplyThread}>
+              <T>Apply changes</T>
+            </Button>
+          </div>
         </div>
       </SettingsSection>
 
@@ -595,11 +659,26 @@ export function AddOnsSettingsPanel() {
       ) : null}
 
       {state.baseLayer ? (
-        <p className="mt-4 text-right font-mono text-2xs text-muted-foreground">
-          <T>
-            Add-ons manager <Var>{state.baseLayer.commit.slice(0, 10)}</Var> · built in
-          </T>
-        </p>
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-2 font-mono text-2xs text-muted-foreground">
+          <span>
+            <T>
+              Add-ons manager <Var>{state.baseLayer.commit.slice(0, 10)}</Var> · built in
+            </T>
+          </span>
+          {baseLayerOutdated && latestBaseLayer ? (
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={saving || !host.cliPath}
+              onClick={() => openUpdateThread(BASE_LAYER_NAME)}
+            >
+              <RefreshCwIcon className="size-3" aria-hidden />
+              <T>
+                Update to <Var>{latestBaseLayer.commit.slice(0, 10)}</Var>
+              </T>
+            </Button>
+          ) : null}
+        </div>
       ) : null}
     </SettingsPageContainer>
   );

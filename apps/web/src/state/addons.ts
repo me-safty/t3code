@@ -40,6 +40,13 @@ export type CatalogPlugin = typeof CatalogPluginSchema.Type;
 
 export const CatalogIndexSchema = Schema.Struct({
   version: Schema.optionalKey(Schema.Number),
+  baseLayer: Schema.optionalKey(
+    Schema.Struct({
+      name: Schema.String,
+      commit: Schema.String,
+      baseTag: Schema.optionalKey(Schema.String),
+    }),
+  ),
   plugins: Schema.Array(CatalogPluginSchema),
 });
 export type CatalogIndex = typeof CatalogIndexSchema.Type;
@@ -207,7 +214,7 @@ export function useAddOnsData() {
   );
 
   const registryRepo = setup.registryRepo ?? DEFAULT_REGISTRY_REPO;
-  const [remoteCatalog, setRemoteCatalog] = useState<readonly CatalogPlugin[] | null>(null);
+  const [remoteCatalog, setRemoteCatalog] = useState<CatalogIndex | null>(null);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Fetches the live GitHub plugin catalog for the configured registry repo.
   useEffect(() => {
@@ -219,7 +226,7 @@ export function useAddOnsData() {
         if (cancelled || !text) return;
         const parsed = decodeCatalog(text);
         if (Option.isSome(parsed)) {
-          setRemoteCatalog(parsed.value.plugins);
+          setRemoteCatalog(parsed.value);
         }
       })
       .catch(() => {
@@ -244,7 +251,11 @@ export function useAddOnsData() {
 
   const cliPath = setup.cliPath ?? host.defaultCliPath;
   const appDir = cliPath ? resolveAppRootFromCliPath(cliPath) : host.defaultAppDir;
-  const catalog = remoteCatalog && remoteCatalog.length > 0 ? remoteCatalog : localCatalog.plugins;
+  const catalog =
+    remoteCatalog && remoteCatalog.plugins.length > 0
+      ? remoteCatalog.plugins
+      : localCatalog.plugins;
+  const latestBaseLayer = remoteCatalog?.baseLayer ?? localCatalog.baseLayer ?? null;
 
   return {
     host: { ...host, cliPath, appDir, registryRepo },
@@ -252,6 +263,7 @@ export function useAddOnsData() {
     setupExists: setupQuery.data?.exists !== false && setupQuery.data?.contents !== undefined,
     state,
     catalog,
+    latestBaseLayer,
     withdrawn,
     refresh: () => {
       setupQuery.refresh();
