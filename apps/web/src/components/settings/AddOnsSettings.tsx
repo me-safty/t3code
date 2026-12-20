@@ -149,16 +149,26 @@ export function AddOnsKeepBanner() {
   );
 }
 
+const BASE_LAYER_NAME = "addons-manager";
+
+function withoutBaseLayer(setup: AddOnsSetup): AddOnsSetup {
+  return setup.addOns.some((entry) => entry.name === BASE_LAYER_NAME)
+    ? { ...setup, addOns: setup.addOns.filter((entry) => entry.name !== BASE_LAYER_NAME) }
+    : setup;
+}
+
 export function AddOnsSettingsPanel() {
   const gt = useGT();
   const m = useMessages();
   const navigate = useNavigate();
-  const { host, setup: diskSetup, state, withdrawn, refresh } = useAddOnsData();
-  const [draftSetup, setDraftSetup] = useLocalStorage(
+  const { host, setup: rawDiskSetup, state, withdrawn, refresh } = useAddOnsData();
+  const [rawDraftSetup, setDraftSetup] = useLocalStorage(
     "t3code:addons:draft",
     null,
     DraftSetupSchema,
   );
+  const diskSetup = withoutBaseLayer(rawDiskSetup);
+  const draftSetup = rawDraftSetup ? withoutBaseLayer(rawDraftSetup) : null;
   const setup = draftSetup && !sameAddOnsConfig(draftSetup, diskSetup) ? draftSetup : diskSetup;
   const writeFile = useAtomCommand(projectEnvironment.writeFile, { reportFailure: false });
   const [error, setError] = useState<string | null>(null);
